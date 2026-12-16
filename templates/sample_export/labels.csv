@@ -1,0 +1,5 @@
+sku_id,city,cause
+sku0,city0,listing_issue
+sku1,city1,po_short_supply
+sku2,city2,demand_spike
+sku3,city3,dark_store_depletion

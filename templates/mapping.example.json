@@ -1,0 +1,4 @@
+{
+  "inventory": {"period": "Date", "store_id": "Store ID", "sku_id": "Item Code", "units_on_hand": "SOH", "units_sold": "Units Sold"},
+  "purchase_orders": {"po_id": "PO Number", "qty_ordered": "Ordered Qty", "qty_delivered": "GRN Qty"}
+}
