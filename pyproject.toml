@@ -1,7 +1,7 @@
 [project]
 name = "vendor-operator"
 version = "0.1.0"
-description = "Prototype of the quick-commerce vendor operator workflows (W0 data quality, W1 stockout root cause, W2 ad-waste guard)"
+description = "Q-Comm Shelf Guard: a rupees-found statement for quick-commerce brands (stockout root cause, owner routing, ad-waste guard, hash-chained proof)"
 requires-python = ">=3.11"
 dependencies = []
 

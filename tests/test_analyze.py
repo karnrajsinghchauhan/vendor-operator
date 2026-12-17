@@ -35,3 +35,25 @@ def test_analyze_reads_a_mapping_file(tmp_path):
     mapping = tmp_path / "mapping.json"
     mapping.write_text(json.dumps({"inventory": {"units_on_hand": "SOH"}}))
     assert analyze(tmp_path, window=24, mapping_path=mapping)["quality"]["ok"]
+
+
+def test_analyze_produces_a_rupees_found_statement(tmp_path):
+    ds, _ = generate(n_cities=4, stores_per_city=6, n_skus=8, hours=72, seed=3)
+    export_csv(ds, tmp_path)
+    result = analyze(tmp_path, window=24, periods_per_day=24)
+    rec = result["recovery"]
+    assert rec["total_found_inr"] > 0
+    assert rec["ledger_verified"] and len(rec["proof_hash"]) == 64
+    assert len(rec["items"]) == len(result["stockouts"])
+    json.dumps(result)
+
+
+def test_cli_writes_the_statement(tmp_path, monkeypatch, capsys):
+    from vendor_operator import analyze as cli
+    ds, _ = generate(n_cities=2, stores_per_city=4, n_skus=5, hours=48, seed=1)
+    export_csv(ds, tmp_path)
+    report = tmp_path / "statement.md"
+    monkeypatch.setattr("sys.argv", ["analyze", str(tmp_path), "--brand", "Acme", "--report", str(report)])
+    cli.main()
+    assert report.read_text().startswith("# Acme: rupees found")
+    assert json.loads(capsys.readouterr().out)["recovery"]["proof_hash"]

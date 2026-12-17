@@ -3,6 +3,8 @@
 Usage:
   python -m vendor_operator.analyze EXPORT_DIR [--mapping mapping.json]
       [--labels labels.csv] [--window 24] [--max-age 6]
+      [--periods-per-day 24] [--brand NAME] [--report statement.md]
+      [--guarantee 200000]
 
 --window is in the export's own periods (24 for hourly data, e.g. 3 for daily).
 """
@@ -19,13 +21,23 @@ from .calibrate import calibrate, load_labels
 from .ingest import load_csv
 from .ledger import Ledger
 from .quality import check
+from .recovery import DEFAULT_GUARANTEE_INR, build, render_markdown
 from .rca import detect
 
 DEFAULT_POLICY = Policy(pause_osa=0.8, resume_osa=0.9, resume_cover_days=2.0, auto_budget_cap=5000.0)
 
 
 def analyze(folder: str | Path, window: int, mapping_path: str | Path | None = None,
-            labels_path: str | Path | None = None, max_age_hours: float = 6.0) -> dict:
+            labels_path: str | Path | None = None, max_age_hours: float = 6.0,
+            periods_per_day: float = 24.0, guarantee_inr: float = DEFAULT_GUARANTEE_INR) -> dict:
+    return _analyze(folder, window, mapping_path, labels_path, max_age_hours,
+                    periods_per_day, guarantee_inr)[0]
+
+
+def _analyze(folder, window, mapping_path, labels_path, max_age_hours, periods_per_day,
+             guarantee_inr):
+    if periods_per_day <= 0:
+        raise ValueError("periods_per_day must be positive")
     mapping = json.loads(Path(mapping_path).read_text()) if mapping_path else None
     ds = load_csv(folder, mapping)
     quality = check(ds, max_age_hours=max_age_hours)
@@ -46,14 +58,20 @@ def analyze(folder: str | Path, window: int, mapping_path: str | Path | None = N
     for r in records:
         ledger = ledger.append(r)
 
+    statement = build(ds, findings, actions, window_days=window / periods_per_day,
+                      guarantee_inr=guarantee_inr)
+    recovery = {**asdict(statement), "items": [{**asdict(i), "cause": i.cause.value}
+                                               for i in statement.items]}
+
     return {
+        "recovery": recovery,
         "periods": ds.hours,
         "quality": {"ok": quality.ok, "issues": list(quality.issues)},
         "stockouts": [{**asdict(f), "cause": f.cause.value} for f in findings],
         "calibration": calibration,
         "actions": [{**r, "rollback_token": e.rollback_token} for r, e in zip(records, ledger.entries)],
         "ledger_verified": ledger.verify(),
-    }
+    }, statement
 
 
 def main() -> None:
@@ -63,8 +81,15 @@ def main() -> None:
     p.add_argument("--labels")
     p.add_argument("--window", type=int, default=24)
     p.add_argument("--max-age", type=float, default=6.0)
+    p.add_argument("--periods-per-day", type=float, default=24.0)
+    p.add_argument("--guarantee", type=float, default=DEFAULT_GUARANTEE_INR)
+    p.add_argument("--brand", default="Your brand")
+    p.add_argument("--report", help="write the rupees-found statement (markdown) here")
     args = p.parse_args()
-    result = analyze(args.folder, args.window, args.mapping, args.labels, args.max_age)
+    result, statement = _analyze(args.folder, args.window, args.mapping, args.labels,
+                                 args.max_age, args.periods_per_day, args.guarantee)
+    if args.report:
+        Path(args.report).write_text(render_markdown(statement, brand=args.brand))
     print(json.dumps(result, indent=2, default=str))
 
 
