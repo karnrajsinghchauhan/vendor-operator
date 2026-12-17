@@ -5,6 +5,10 @@ automated clients. Each platform is read through a paid Apify actor, which
 returns one row per product per delivery location (tagged with its dark
 store). This module turns those rows into one common record.
 
+Zepto search only returns in-stock products, so Zepto gets a second pass: every
+product found anywhere is looked up by URL at every location, which returns
+out-of-stock rows too. Zepto also reports live units left per dark store.
+
 Token: set APIFY_TOKEN in the environment. It is sent as a bearer header and
 never written to disk or logs.
 """
@@ -13,13 +17,15 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-API = "https://api.apify.com/v2/acts/{actor}/run-sync-get-dataset-items"
-TIMEOUT_S = 600
+BASE = "https://api.apify.com/v2"
+TIMEOUT_S = 60
+TERMINAL_BAD = {"FAILED", "ABORTED", "TIMED-OUT", "TIMING-OUT", "ABORTING"}
 
 
 @dataclass(frozen=True)
@@ -30,7 +36,8 @@ class Actor:
 
 
 ACTORS: dict[str, Actor] = {
-    "blinkit": Actor("memo23~blinkit-scraper", 0.003, 0.005),
+    # memo23~blinkit-scraper was blocked by Blinkit (HTTP 403 on every search, 2026-12-17)
+    "blinkit": Actor("krazee_kaushik~blinkit-product-results-scraper", 0.004, 0.00005),
     "zepto": Actor("memo23~zepto-product-scraper", 0.0012, 0.0005),
     "instamart": Actor("memo23~swiggy-instamart-scraper", 0.003, 0.005),
 }
@@ -72,6 +79,12 @@ class Observation:
     search_rank: int | None
     observed_at: str
     url: str
+    units_left: int | None = None
+
+
+def short_location(label: str) -> str:
+    """Vendors return full geocoded addresses; keep the first two parts."""
+    return ", ".join(part.strip() for part in label.split(",")[:2])
 
 
 def _num(v) -> float | None:
@@ -83,23 +96,23 @@ def _matches(row: dict, brand: str) -> bool:
     return b in str(row.get("brand") or "").lower() or b in str(row.get("name") or "").lower()
 
 
-def _blinkit(r: dict) -> Observation | None:
-    if r.get("serviceable") is False:
-        return None
-    return Observation("blinkit", r.get("location", ""), str(r.get("merchantId", "")),
-                       str(r.get("productId", "")), r.get("name", ""), r.get("brand") or "",
-                       r.get("unit") or "", _num(r.get("price")), _num(r.get("mrp")),
-                       bool(r.get("inStock")), False, None, r.get("scrapedAt", ""),
-                       r.get("productUrl") or "")
+def _blinkit(r: dict) -> Observation:
+    units = r.get("inventory")
+    return Observation("blinkit", r.get("location", ""), str(r.get("merchant_id", "")),
+                       str(r.get("product_id", "")), r.get("name", ""), r.get("brand") or "",
+                       r.get("variant") or "", _num(r.get("price")), _num(r.get("mrp")),
+                       not r.get("out_of_stock", False), False, None, r.get("timestamp", ""),
+                       r.get("product_url") or "", units if isinstance(units, int) else None)
 
 
 def _zepto(r: dict) -> Observation:
     price = _num(r.get("discountedPrice")) or _num(r.get("sellingPrice"))
+    units = r.get("availableQuantity")
     return Observation("zepto", r.get("location", ""), str(r.get("storeId", "")),
                        str(r.get("variantId") or r.get("productId", "")), r.get("name", ""),
                        r.get("brand") or "", r.get("packSize") or "", price, _num(r.get("mrp")),
                        bool(r.get("inStock")), False, None, r.get("scrapedAt", ""),
-                       r.get("productUrl") or "")
+                       r.get("productUrl") or "", units if isinstance(units, int) else None)
 
 
 def _instamart(r: dict) -> Observation:
@@ -124,24 +137,40 @@ def normalize(platform: str, raw_rows: list[dict], brand: str) -> tuple[Observat
     return tuple(o for o in out if o is not None)
 
 
+def _branded(cfg: ScanConfig) -> list[str]:
+    """Platforms without an upstream brand filter search "<brand> <query>" to avoid paying for rival rows."""
+    return [q if cfg.brand.lower() in q.lower() else f"{cfg.brand} {q}" for q in cfg.queries]
+
+
 def actor_input(platform: str, cfg: ScanConfig) -> dict:
-    base = {"searchQueries": list(cfg.queries), "locations": list(cfg.locations),
-            "maxItems": cfg.max_items_per_platform}
+    locations = list(cfg.locations)
     if platform == "blinkit":
-        return {**base, "brand": cfg.brand, "productsLimit": 100}
+        per = max(5, cfg.max_items_per_platform // (len(locations) * len(cfg.queries)))
+        return {"searchQueries": _branded(cfg), "locations": locations, "productsLimit": per}
     if platform == "zepto":
-        return {**base, "brands": [cfg.brand], "maxConcurrency": 3}
-    return {**base, "maxItemsPerQuery": cfg.max_items_per_platform}  # no brand filter upstream
+        return {"searchQueries": list(cfg.queries), "locations": locations,
+                "maxItems": cfg.max_items_per_platform, "brands": [cfg.brand], "maxConcurrency": 3}
+    return {"searchQueries": _branded(cfg), "locations": locations,
+            "maxItems": cfg.max_items_per_platform, "maxItemsPerQuery": cfg.max_items_per_platform}
+
+
+def zepto_product_pass(found: tuple[Observation, ...], cfg: ScanConfig) -> dict:
+    urls = sorted({o.url for o in found if o.platform == "zepto" and o.url})
+    return {"searchQueries": [], "startUrls": [{"url": u} for u in urls],
+            "locations": list(cfg.locations), "maxItems": cfg.max_items_per_platform,
+            "brands": [cfg.brand], "maxConcurrency": 3}
 
 
 def estimate_cost_usd(cfg: ScanConfig) -> float:
-    """Worst case: every platform returns its full row cap."""
-    return round(sum(ACTORS[p].usd_per_row * cfg.max_items_per_platform + ACTORS[p].usd_per_start
-                     for p in cfg.platforms), 4)
+    """Worst case: every run returns its full row cap (Zepto runs twice)."""
+    def one(p: str) -> float:
+        return ACTORS[p].usd_per_row * cfg.max_items_per_platform + ACTORS[p].usd_per_start
+    return round(sum(one(p) for p in cfg.platforms) + (one("zepto") if "zepto" in cfg.platforms else 0), 6)
 
 
-def _http_post(url: str, payload: dict, token: str) -> list[dict]:
-    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
+def _http(method: str, url: str, payload: dict | None, token: str):
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, method=method,
                                  headers={"Content-Type": "application/json",
                                           "Authorization": f"Bearer {token}"})
     with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 (fixed https host)
@@ -150,8 +179,12 @@ def _http_post(url: str, payload: dict, token: str) -> list[dict]:
 
 @dataclass(frozen=True)
 class ApifyClient:
+    """Start a run, poll until it finishes, then read its dataset."""
+
     token: str
-    post: Callable[[str, dict, str], list[dict]] = _http_post
+    http: Callable = _http
+    poll_s: float = 15.0
+    max_polls: int = 160  # 40 minutes at 15 s
 
     @classmethod
     def from_env(cls) -> "ApifyClient":
@@ -161,11 +194,20 @@ class ApifyClient:
         return cls(token=token)
 
     def run(self, platform: str, payload: dict) -> list[dict]:
-        url = API.format(actor=ACTORS[platform].actor_id)
-        result = self.post(url, payload, self.token)
-        if not isinstance(result, list):
-            raise RuntimeError(f"{platform}: unexpected response from Apify")
-        return result
+        started = self.http("POST", f"{BASE}/acts/{ACTORS[platform].actor_id}/runs", payload, self.token)["data"]
+        run_id, dataset = started["id"], started["defaultDatasetId"]
+        for _ in range(self.max_polls):
+            status = self.http("GET", f"{BASE}/actor-runs/{run_id}", None, self.token)["data"]["status"]
+            if status == "SUCCEEDED":
+                items = self.http("GET", f"{BASE}/datasets/{dataset}/items?clean=true&format=json",
+                                  None, self.token)
+                if not isinstance(items, list):
+                    raise RuntimeError(f"{platform}: unexpected dataset response")
+                return items
+            if status in TERMINAL_BAD:
+                raise RuntimeError(f"{platform}: run {run_id} ended {status}")
+            time.sleep(self.poll_s)
+        raise RuntimeError(f"{platform}: run {run_id} still running after {self.max_polls} polls")
 
 
 def scan(cfg: ScanConfig, client: ApifyClient, raw_dir: Path) -> tuple[Observation, ...]:
@@ -179,5 +221,21 @@ def scan(cfg: ScanConfig, client: ApifyClient, raw_dir: Path) -> tuple[Observati
             (raw_dir / f"{platform}.error.txt").write_text(f"{type(exc).__name__}: {exc}\n")
             continue
         (raw_dir / f"{platform}.json").write_text(json.dumps(raw, indent=1))
-        found.extend(normalize(platform, raw, cfg.brand))
+        obs = normalize(platform, raw, cfg.brand)
+        if platform == "zepto" and obs:
+            obs = _zepto_second_pass(obs, cfg, client, raw_dir)
+        found.extend(obs)
     return tuple(found)
+
+
+def _zepto_second_pass(search_obs: tuple[Observation, ...], cfg: ScanConfig,
+                       client: ApifyClient, raw_dir: Path) -> tuple[Observation, ...]:
+    """Product-URL lookups return out-of-stock rows that search hides. Fall back to search on error."""
+    try:
+        raw = client.run("zepto", zepto_product_pass(search_obs, cfg))
+    except Exception as exc:
+        (raw_dir / "zepto_products.error.txt").write_text(f"{type(exc).__name__}: {exc}\n")
+        return search_obs
+    (raw_dir / "zepto_products.json").write_text(json.dumps(raw, indent=1))
+    by_url = normalize("zepto", raw, cfg.brand)
+    return by_url or search_obs

@@ -28,8 +28,8 @@ def test_grid_marks_in_stock_out_of_stock_and_not_listed():
 def test_availability_counts_only_listed_cells():
     g = build_grid(all_obs())
     b = g.platforms["blinkit"]
-    assert (b.in_stock, b.out_of_stock, b.listed) == (2, 1, 3)
-    assert b.availability == 2 / 3
+    assert (b.in_stock, b.out_of_stock, b.low_stock, b.listed) == (3, 1, 1, 4)
+    assert b.availability == 3 / 4
     assert g.out_of_stock_total == 1 + 1 + 1
 
 
@@ -59,3 +59,21 @@ def test_history_appends_with_header_once(tmp_path):
     lines = path.read_text().splitlines()
     assert lines[0].startswith("run_id,")
     assert len(lines) == 1 + 2 * len(obs)
+
+
+def test_low_stock_is_its_own_state():
+    from dataclasses import replace
+    obs = all_obs()
+    z = [o for o in obs if o.platform == "zepto" and o.in_stock][0]
+    low = replace(z, units_left=2)
+    g = build_grid(tuple(o for o in obs if o is not z) + (low,))
+    cell = g.platforms["zepto"].cells[(f"{low.name} ({low.pack})", low.location)]
+    assert cell == "low"
+    assert g.platforms["zepto"].low_stock == 1
+    assert "low stock" in render_markdown(g, brand="Farmley").lower()
+
+
+def test_missing_cells_are_counted_as_gaps():
+    g = build_grid(all_obs())
+    b = g.platforms["blinkit"]
+    assert b.gaps == 2  # Cream & Onion and Mint seen in Rohini but not found in Saket

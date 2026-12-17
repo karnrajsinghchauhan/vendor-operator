@@ -26,7 +26,7 @@ from .storefront import ACTORS, ApifyClient, Observation, ScanConfig, actor_inpu
 
 DEFAULT_LOCATIONS = (
     "Connaught Place, New Delhi", "Saket, New Delhi", "Lajpat Nagar, New Delhi",
-    "Dwarka, New Delhi", "Rohini, New Delhi", "Karol Bagh, New Delhi",
+    "Dwarka, New Delhi", "Sector 7, Rohini, Delhi 110085", "Karol Bagh, New Delhi",
     "Mayur Vihar, New Delhi", "Vasant Kunj, New Delhi", "Sector 18, Noida", "DLF Cyber City, Gurugram",
 )
 
@@ -34,7 +34,8 @@ DEFAULT_LOCATIONS = (
 def _from_raw(raw_dir: Path, cfg: ScanConfig) -> tuple[Observation, ...]:
     out: list[Observation] = []
     for platform in cfg.platforms:
-        f = raw_dir / f"{platform}.json"
+        second = raw_dir / f"{platform}_products.json"  # Zepto product-URL pass beats search
+        f = second if second.exists() else raw_dir / f"{platform}.json"
         if f.exists():
             out.extend(normalize(platform, json.loads(f.read_text()), cfg.brand))
     return tuple(out)
