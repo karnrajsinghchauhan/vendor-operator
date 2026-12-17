@@ -40,6 +40,18 @@ uv run python -m vendor_operator.analyze templates/sample_export \
 
 The full JSON result, with data-quality checks, stockouts, dry-run ad actions, calibration and the recovery statement, goes to stdout.
 
+## Shelf scan: the free heat-map (no brand login needed)
+
+Availability of a brand's SKUs on Blinkit, Zepto and Instamart, location by location, from public storefront data bought through Apify actors (the platforms block direct automated access, so we do not crawl them ourselves).
+
+```bash
+export APIFY_TOKEN=...   # console.apify.com > Settings > API
+uv run python -m vendor_operator.shelfscan --brand Farmley --query makhana --dry-run   # cost cap, spends nothing
+uv run python -m vendor_operator.shelfscan --brand Farmley --query makhana             # live run
+```
+
+Default locations are 10 Delhi NCR areas (`--locations` to change). Each run writes `shelfscan_out/<run>/heatmap.html` + `.md` and appends to `shelfscan_out/history.csv`, so scheduled runs build an availability time series. Worst-case cost for 10 locations x 3 platforms x 300 rows: about $2.17.
+
 ## How it works
 
 | Step | Module | What it does |

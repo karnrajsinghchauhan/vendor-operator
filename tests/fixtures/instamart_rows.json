@@ -1,0 +1,40 @@
+[
+ {
+  "rowType": "product",
+  "productId": "XYI",
+  "variantId": "VAR1",
+  "skuId": "SKU1",
+  "productUrl": "https://www.swiggy.com/instamart/item/XYI",
+  "name": "Farmley Peri Peri Makhana",
+  "brand": "Farmley",
+  "mrp": 125,
+  "sellingPrice": 105,
+  "packSize": "60 g",
+  "inStock": false,
+  "isSponsored": true,
+  "searchRank": 3,
+  "storeId": "1135720",
+  "location": "Saket, New Delhi",
+  "sourceQuery": "makhana",
+  "scrapedAt": "2026-12-17T09:40:00.000Z"
+ },
+ {
+  "rowType": "product",
+  "productId": "XYI",
+  "variantId": "VAR1",
+  "skuId": "SKU1",
+  "productUrl": "https://www.swiggy.com/instamart/item/XYI",
+  "name": "Farmley Peri Peri Makhana",
+  "brand": "Farmley",
+  "mrp": 125,
+  "sellingPrice": 105,
+  "packSize": "60 g",
+  "inStock": true,
+  "isSponsored": false,
+  "searchRank": 9,
+  "storeId": "1135799",
+  "location": "Rohini, New Delhi",
+  "sourceQuery": "makhana",
+  "scrapedAt": "2026-12-17T09:40:00.000Z"
+ }
+]

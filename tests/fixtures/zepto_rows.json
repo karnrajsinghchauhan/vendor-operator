@@ -1,0 +1,38 @@
+[
+ {
+  "rowType": "product",
+  "productId": "p1",
+  "variantId": "v1",
+  "productUrl": "https://www.zepto.com/pn/x/pvid/v1",
+  "name": "Farmley Peri Peri Makhana",
+  "brand": "Farmley",
+  "mrp": 125,
+  "sellingPrice": 99,
+  "discountedPrice": 95,
+  "packSize": "60 g",
+  "inStock": true,
+  "availableQuantity": 10,
+  "storeId": "s-saket",
+  "location": "Saket, New Delhi",
+  "sourceQuery": "makhana",
+  "scrapedAt": "2026-12-17T09:30:00.000Z"
+ },
+ {
+  "rowType": "product",
+  "productId": "p1",
+  "variantId": "v1",
+  "productUrl": "https://www.zepto.com/pn/x/pvid/v1",
+  "name": "Farmley Peri Peri Makhana",
+  "brand": "Farmley",
+  "mrp": 125,
+  "sellingPrice": 99,
+  "discountedPrice": 95,
+  "packSize": "60 g",
+  "inStock": false,
+  "availableQuantity": 0,
+  "storeId": "s-rohini",
+  "location": "Rohini, New Delhi",
+  "sourceQuery": "makhana",
+  "scrapedAt": "2026-12-17T09:30:00.000Z"
+ }
+]
