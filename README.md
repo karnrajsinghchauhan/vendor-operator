@@ -37,8 +37,27 @@ uv run python -m vendor_operator.analyze templates/sample_export \
 | `--mapping mapping.json` | Map the portal's column names to ours (see `templates/mapping.example.json`) |
 | `--labels labels.csv` | Brand-labelled stockouts; tunes thresholds and prints a confusion matrix |
 | `--guarantee 200000` | ₹ threshold for the month-one guarantee |
+| `--ledger ledger.jsonl` | Append this run to a persistent, hash-chained ledger (see below) |
 
 The full JSON result, with data-quality checks, stockouts, dry-run ad actions, calibration and the recovery statement, goes to stdout.
+
+### Prove it: the persistent ledger
+
+With `--ledger`, every run is appended to one JSONL file. The first entry of each run is a **run header**. It seals four things before any finding is written:
+- the SHA-256 of every input CSV, plus the mapping and labels files;
+- the code version (the git commit);
+- the parameters;
+- the time.
+
+Then come every stockout, every dry-run action and the statement total with its proof hash. Each run chains onto the previous one. If anyone edits an old line, the chain breaks, and Shelf Guard refuses to append to that file.
+
+The brand can check the file themselves:
+
+```bash
+uv run python -m vendor_operator.journal ledger.jsonl   # exit 0 = intact
+```
+
+To confirm a statement came from their own files, the brand compares the `sha256` values in the run header with `shasum -a 256 *.csv` on their copy of the export.
 
 ## Shelf scan: the free heat-map (no brand login needed)
 
@@ -61,6 +80,7 @@ Default locations are 10 Delhi NCR areas (`--locations` to change). Each run wri
 | W2 | `adguard.py` | Plans per-city ad pauses and resumes in 4 approval tiers |
 | USP | `recovery.py` | Rupees-found statement: ₹, owner, next step, guarantee, proof hash |
 | Ledger | `ledger.py` | Append-only, hash-chained; each action carries a rollback token |
+| Journal | `journal.py` | Persists the ledger to disk; seals input hashes, code version and parameters per run; `verify` CLI |
 
 ## Honest limits
 

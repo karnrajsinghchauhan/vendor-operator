@@ -57,3 +57,34 @@ def test_cli_writes_the_statement(tmp_path, monkeypatch, capsys):
     cli.main()
     assert report.read_text().startswith("# Acme: rupees found")
     assert json.loads(capsys.readouterr().out)["recovery"]["proof_hash"]
+
+
+def test_analyze_seals_each_run_into_a_persistent_ledger(tmp_path):
+    from vendor_operator.journal import load
+    export = tmp_path / "export"
+    ds, _ = generate(n_cities=4, stores_per_city=6, n_skus=8, hours=72, seed=3)
+    export_csv(ds, export)
+    ledger = tmp_path / "ledger.jsonl"
+
+    first = analyze(export, window=24, ledger_path=ledger)
+    second = analyze(export, window=24, ledger_path=ledger)
+
+    led = load(ledger)
+    assert led.verify()
+    header = json.loads(led.entries[0].payload)
+    assert header["kind"] == "run_header"
+    assert {f["name"] for f in header["inputs"]} >= {"inventory.csv"}
+    assert header["params"]["window"] == 24
+    kinds = [json.loads(e.payload)["kind"] for e in led.entries[: first["run_seal"]["entries"]]]
+    assert "statement_total" in kinds and "stockout" in kinds
+    total = next(json.loads(e.payload) for e in led.entries if '"statement_total"' in e.payload)
+    assert total["proof_hash"] == first["recovery"]["proof_hash"]
+    assert second["run_seal"]["first_seq"] == first["run_seal"]["entries"]
+    assert first["recovery"]["proof_hash"] == second["recovery"]["proof_hash"]
+
+
+def test_analyze_without_ledger_path_writes_nothing(tmp_path):
+    ds, _ = generate(n_cities=2, stores_per_city=4, n_skus=5, hours=48, seed=1)
+    export_csv(ds, tmp_path)
+    assert analyze(tmp_path, window=24)["run_seal"] is None
+    assert not list(tmp_path.glob("*.jsonl"))

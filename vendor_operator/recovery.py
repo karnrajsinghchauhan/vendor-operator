@@ -85,14 +85,19 @@ def _item(f: StockoutFinding, po: tuple[int, int] | None) -> RecoveryItem:
                         f.lost_sales_inr, round(fill, 3), shortfall, dict(f.evidence))
 
 
+def ledger_payloads(items: tuple[RecoveryItem, ...], ad_per_day: float) -> list[dict]:
+    """The entries that seal a statement, in order. Shared by the proof hash and the journal."""
+    lines = [{"kind": "stockout", "sku": it.sku_id, "city": it.city, "cause": it.cause.value,
+              "owner": it.owner, "lost_sales_inr": it.lost_sales_inr,
+              "po_shortfall_units": it.po_shortfall_units} for it in items]
+    return lines + [{"kind": "ad_spend_at_risk", "inr_per_day": ad_per_day}]
+
+
 def _seal(items: tuple[RecoveryItem, ...], ad_per_day: float) -> Ledger:
     ledger = Ledger()
-    for it in items:
-        ledger = ledger.append({"kind": "stockout", "sku": it.sku_id, "city": it.city,
-                                "cause": it.cause.value, "owner": it.owner,
-                                "lost_sales_inr": it.lost_sales_inr,
-                                "po_shortfall_units": it.po_shortfall_units})
-    return ledger.append({"kind": "ad_spend_at_risk", "inr_per_day": ad_per_day})
+    for payload in ledger_payloads(items, ad_per_day):
+        ledger = ledger.append(payload)
+    return ledger
 
 
 def build(ds: Dataset, findings: tuple[StockoutFinding, ...] | list,
