@@ -18,20 +18,20 @@ uv run shelfguard serve                # web app on http://127.0.0.1:8765
 
 Or install it as a package: `uv build && pip install dist/vendor_operator-0.2.0-py3-none-any.whl`, then run `shelfguard`.
 
-## Why this beats Dcluttr and GobbleCube
+## How this differs from paid tools like Dcluttr and GobbleCube
 
 | | Dashboard tools | Shelf Guard |
 |---|---|---|
-| Output | Charts of availability, share of search, ROAS | A ₹ statement with an owner for every line |
+| Output | Charts of availability, share of search, ROAS (plus pricing and competitor tracking, which Shelf Guard does not do) | A ₹ statement with an owner for every line |
 | Stockouts | "OOS in 9 pincodes" | **Why**: listing off, PO short-filled, demand spike, or dark-store depletion, each routed to a different team |
 | Value | GMV | GMV, then brand revenue at trade price, then gross margin |
 | Ads | Separate ads module | Pauses spend only in the out-of-stock city, resumes with hysteresis and a days-of-cover check (dry run until approved) |
-| Data | Credential logins plus scraped market data | Exports the brand already owns. No scraping, no shared logins |
+| Data | Brand portal logins plus market-wide data from the consumer apps | Exports the brand already owns, plus public storefront data bought from data vendors. No shared logins |
 | Proof | Trust the dashboard | Input files hashed and sealed before findings; recovery measured on the next export and sealed after the claim |
 
 The pitch in one line: **"We don't sell dashboards. We find the rupees, tell you who has to fix each one, and prove it."**
 
-Pricing: ₹75k a month for up to 50 SKUs. Month one is ₹40k if the statement finds less than ₹2L, and the guarantee check is built into the statement.
+**Open source, MIT licence.** Run it yourself for free. For brands that want it done for them, we run it as a service: setup, weekly exports, the statement and the recheck, walked through with your team.
 
 ## The loop: find, route, prove
 
@@ -135,6 +135,10 @@ Default locations are 10 Delhi NCR areas (`--locations` to change). Each run wri
 - "Measured recovered" shows a stockout was fixed. It does not show that the brand's action caused the fix. A hard ₹ claim needs a holdout or difference-in-differences comparison, which is not built yet.
 - Ad exposure is an estimate until it is checked against the ad account's own logs. Ad actions are dry-run only, and nothing touches an ad account.
 - Without `trade_price` and `unit_cost`, the statement shows GMV only and says so.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Dcluttr, Blinkit, Zepto and Swiggy Instamart are trademarks of their owners; this project is not affiliated with any of them.
 
 ## Tests
 

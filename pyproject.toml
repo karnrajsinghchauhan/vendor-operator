@@ -5,7 +5,7 @@ description = "Q-Comm Shelf Guard: a rupees-found statement for quick-commerce b
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
-license = { text = "Proprietary" }
+license = { text = "MIT" }
 
 [project.scripts]
 shelfguard = "vendor_operator.cli:main"
