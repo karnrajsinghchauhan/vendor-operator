@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sample brand: rupees found</title><style>
+:root{--ink:#16181d;--muted:#5b6170;--line:#e3e5ea;--bg:#fafaf7;--accent:#0f6b4f;--warn:#9a3b00}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
+font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:40px 24px 64px}
+h1{font-size:28px;margin:0 0 16px}h2{font-size:18px;margin:32px 0 8px;padding-top:16px;border-top:1px solid var(--line)}
+p{margin:8px 0}strong{color:var(--accent)}code{font:12px ui-monospace,Menlo,monospace;background:#eef0f3;
+padding:1px 4px;border-radius:4px;word-break:break-all}
+table{border-collapse:collapse;width:100%;margin:8px 0;background:#fff;border:1px solid var(--line)}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:#f4f5f7}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+ul{padding-left:20px;color:var(--muted)}footer{margin-top:40px;color:var(--muted);font-size:13px}
+</style></head><body><main><h1>Sample brand: rupees found</h1>
+<p><strong>₹130,790 found in 1 day</strong>: ₹109,290 of lost sales across 4 stockouts, plus an estimated ₹21,500 a day of ad budget exposed to out-of-stock dark stores.</p>
+<table><thead><tr><th>Tier</th><th>Status</th></tr></thead><tbody><tr><td>Found, not yet actioned</td><td>Everything on this page</td></tr><tr><td>Measured recovered</td><td>Run <code>shelfguard recheck</code> on the next export</td></tr><tr><td>Verified saved</td><td>Needs the brand's ad logs or a credit note; none claimed here</td></tr></tbody></table>
+<h2>Who has to act</h2>
+<table><thead><tr><th>SKU</th><th>City</th><th class="num">Lost sales</th><th class="num">Availability</th><th>Cause</th><th>Owner</th><th>Next step</th></tr></thead><tbody><tr><td>sku2</td><td>city2</td><td class="num">₹66,234</td><td class="num">0%</td><td>demand spike</td><td>Demand planning</td><td>Demand jumped: raise the forecast and the next PO for this city.</td></tr><tr><td>sku1</td><td>city1</td><td class="num">₹38,304</td><td class="num">0%</td><td>po short supply (693 units short, fill 40%)</td><td>Supply / distributor</td><td>Short-filled PO: fix dispatch, check for fill-rate debit notes, re-plan the next PO.</td></tr><tr><td>sku0</td><td>city0</td><td class="num">₹3,069</td><td class="num">0%</td><td>listing issue</td><td>Catalogue / KAM</td><td>Raise a listing ticket with the platform KAM; stock is on hand but the listing is off.</td></tr><tr><td>sku3</td><td>city3</td><td class="num">₹1,683</td><td class="num">67%</td><td>dark store depletion</td><td>Platform KAM</td><td>Some dark stores ran dry while the city had stock: ask for a transfer or replenishment.</td></tr></tbody></table>
+<h2>What the lost sales are worth</h2>
+<table><thead><tr><th>Measure</th><th class="num">Lost in window</th></tr></thead><tbody><tr><td>Consumer sales (GMV, at selling price)</td><td class="num">₹109,290</td></tr><tr><td>Brand revenue (at trade price, ex-GST)</td><td class="num">₹81,968</td></tr><tr><td>Gross margin (trade price minus unit cost)</td><td class="num">₹32,787</td></tr></tbody></table>
+<p>Coverage: trade price on 4 of 4 lines; unit cost on 4 of 4.</p>
+<h2>Lost sales by cause</h2>
+<table><thead><tr><th>Cause</th><th class="num">Lost sales</th></tr></thead><tbody><tr><td>demand spike</td><td class="num">₹66,234</td></tr><tr><td>po short supply</td><td class="num">₹38,304</td></tr><tr><td>listing issue</td><td class="num">₹3,069</td></tr><tr><td>dark store depletion</td><td class="num">₹1,683</td></tr></tbody></table>
+<h2>Ad budget exposed (estimate)</h2>
+<p>₹21,500 a day: each paused campaign's daily budget times the share of the city's dark stores out of stock now. Platforms say they stop serving ads where stock is gone, so treat this as exposure, not proven waste, until it is checked against the ad account's own logs.</p>
+<h2>Guarantee</h2>
+<p>Threshold ₹200,000: <strong>not met</strong> (₹130,790 found).</p>
+<h2>Proof</h2>
+<p>Every line above is sealed in a hash-chained ledger. Proof hash: <code>20a260728f1d721b73e7498c5506d690ab6f61bd769979c2bfacbeecf4b1a992</code> (ledger verified: yes). Re-running on the same export gives the same hash; any edited figure breaks it.</p>
+<h2>Method</h2>
+<ul><li>Lost sales: each store's in-stock sell-through in the window before the stockout began (skipping the last period before onset), times the periods it was unavailable, times the selling price.</li><li>Cause: a fixed decision tree (listing, then PO fill rate, then demand velocity, then dark-store depletion). Evidence for each line is in the JSON output.</li><li>These figures are modelled from the brand's exports. They are not a counterfactual and carry no confidence interval yet.</li><li>Data age: 91.25 hours (from inventory.csv file time).</li><li>Data-quality gate failed, so every ad action is draft-only: stale: data is 91.25h old (limit 6.0h).</li><li>Root cause checked against 4 brand labels: 100% correct out of sample (100% in sample).</li></ul><footer>Q-Comm Shelf Guard</footer></main></body></html>

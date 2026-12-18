@@ -11,10 +11,17 @@ from .models import Dataset
 class QualityReport:
     ok: bool
     issues: tuple[str, ...]
+    warnings: tuple[str, ...] = ()
 
 
-def check(ds: Dataset, max_age_hours: float) -> QualityReport:
+def check(ds: Dataset, max_age_hours: float, max_missing_share: float = 0.05) -> QualityReport:
+    """Issues block automated actions; warnings are reported but do not block.
+
+    Real portal exports are sparse (a store x SKU with no activity may have no
+    row), so missing rows only block above `max_missing_share` of the grid.
+    """
     issues: list[str] = []
+    warnings: list[str] = []
     if ds.data_age_hours > max_age_hours:
         issues.append(f"stale: data is {ds.data_age_hours}h old (limit {max_age_hours}h)")
 
@@ -35,10 +42,12 @@ def check(ds: Dataset, max_age_hours: float) -> QualityReport:
     covered = sum(1 for h, st, sk in present
                   if st in store_ids and sk in sku_ids and 0 <= h < ds.hours)
     if covered < expected:
-        issues.append(f"missing: {expected - covered} of {expected} expected rows absent")
+        missing = expected - covered
+        msg = f"missing: {missing} of {expected} expected rows absent ({missing / expected:.1%})"
+        (issues if missing / expected > max_missing_share else warnings).append(msg)
 
     negative = sum(1 for s in ds.snapshots if s.units_on_hand < 0 or s.units_sold < 0)
     if negative:
         issues.append(f"negative: {negative} rows with negative stock or sales")
 
-    return QualityReport(ok=not issues, issues=tuple(issues))
+    return QualityReport(ok=not issues, issues=tuple(issues), warnings=tuple(warnings))

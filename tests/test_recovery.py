@@ -82,7 +82,8 @@ def test_markdown_statement_leads_with_rupees_and_shows_proof(run):
     md = render_markdown(st, brand="Acme Foods")
     assert md.startswith("# Acme Foods: rupees found")
     assert f"{st.proof_hash}" in md
-    assert "found, not yet recovered" in md.lower()
+    assert "found, not yet actioned" in md.lower()
+    assert "measured recovered" in md.lower() and "## method" in md.lower()
     for item in st.items:
         assert item.owner in md and item.sku_id in md
 
@@ -92,3 +93,36 @@ def test_empty_run_is_honest():
     st = build(ds, (), (), window_days=1.0)
     assert st.items == () and st.total_found_inr == 0 and st.ledger_verified
     assert "no stockouts" in render_markdown(st, brand="X").lower()
+
+
+def test_value_ladder_uses_trade_price_and_unit_cost_when_supplied(run):
+    from dataclasses import replace
+    ds, _, findings, actions = run
+    skus = tuple(replace(k, trade_price=round(k.price * 0.75, 2), unit_cost=round(k.price * 0.5, 2))
+                 if i % 2 == 0 else k for i, k in enumerate(ds.skus))
+    st = build(replace(ds, skus=skus), findings, actions, window_days=1.0)
+    priced = [it for it in st.items if it.lost_net_revenue_inr is not None]
+    assert priced
+    for it in priced:
+        sku = next(k for k in skus if k.sku_id == it.sku_id)
+        assert it.lost_net_revenue_inr == pytest.approx(it.lost_units * sku.trade_price, abs=0.01)
+        assert it.lost_gross_margin_inr == pytest.approx(it.lost_units * (sku.trade_price - sku.unit_cost), abs=0.01)
+        assert it.lost_gross_margin_inr < it.lost_net_revenue_inr < it.lost_sales_inr
+    assert st.lost_net_revenue_inr == pytest.approx(sum(it.lost_net_revenue_inr for it in priced), abs=0.05)
+    assert "of 4 lines" in st.margin_coverage
+    assert "Gross margin" in render_markdown(st, "X")
+
+
+def test_ladder_is_marked_not_supplied_without_margin_inputs(run):
+    ds, _, findings, actions = run
+    st = build(ds, findings, actions, window_days=1.0)
+    assert st.lost_net_revenue_inr is None and st.lost_gross_margin_inr is None
+    md = render_markdown(st, "X")
+    assert "not supplied" in md and "unit_cost" in md
+
+
+def test_lost_units_times_price_equals_lost_sales(run):
+    ds, _, findings, _ = run
+    price = {k.sku_id: k.price for k in ds.skus}
+    for f in findings:
+        assert f.lost_units * price[f.sku_id] == pytest.approx(f.lost_sales_inr, abs=1.0)

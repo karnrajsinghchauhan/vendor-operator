@@ -29,7 +29,9 @@ class Store:
 @dataclass(frozen=True)
 class Sku:
     sku_id: str
-    price: float
+    price: float  # consumer selling price (GMV per unit)
+    trade_price: float | None = None  # what the platform pays the brand, ex-GST
+    unit_cost: float | None = None  # brand's landed cost (COGS) per unit
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,7 @@ class Dataset:
     campaigns: tuple[Campaign, ...]
     hours: int
     data_age_hours: float = 0.0
+    freshness_source: str = "not measured"
 
 
 @dataclass(frozen=True)
@@ -96,6 +99,7 @@ class StockoutFinding:
     lost_sales_inr: float
     cause: Cause
     evidence: dict
+    lost_units: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -107,3 +111,4 @@ class ProposedAction:
     tier: Tier
     spend_at_risk_inr: float
     reason: str
+    daily_budget: float = 0.0

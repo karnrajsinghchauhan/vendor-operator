@@ -22,9 +22,17 @@ def test_stale_data_blocks_actions():
     assert any("stale" in i for i in report.issues)
 
 
-def test_missing_rows_are_reported():
+def test_a_few_missing_rows_warn_but_do_not_block():
     ds = _ds()
     report = check(replace(ds, snapshots=ds.snapshots[:-10]), max_age_hours=6)
+    assert report.ok
+    assert any("missing" in w for w in report.warnings)
+
+
+def test_many_missing_rows_block():
+    ds = _ds()
+    cut = len(ds.snapshots) // 10
+    report = check(replace(ds, snapshots=ds.snapshots[:-cut]), max_age_hours=6)
     assert not report.ok
     assert any("missing" in i for i in report.issues)
 

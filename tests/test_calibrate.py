@@ -50,3 +50,14 @@ def test_calibrate_requires_labels():
     ds, _ = generate(n_cities=2, stores_per_city=4, n_skus=5, hours=48, seed=1)
     with pytest.raises(ValueError):
         calibrate(ds, {}, window=24)
+
+
+def test_leave_one_out_accuracy_and_recall_are_reported():
+    from vendor_operator.calibrate import calibrate
+    from vendor_operator.simulate import generate
+    ds, truth = generate(n_cities=4, stores_per_city=6, n_skus=8, hours=72, seed=3)
+    cal = calibrate(ds, truth, window=24)
+    assert cal.loo_accuracy is not None and 0 <= cal.loo_accuracy <= cal.accuracy
+    assert set(cal.recall_by_cause) == {c.value for c in truth.values()}
+    one = dict([next(iter(truth.items()))])
+    assert calibrate(ds, one, window=24).loo_accuracy is None

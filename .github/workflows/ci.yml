@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install
+        run: uv sync --python ${{ matrix.python }}
+      - name: Test (coverage gate 85%)
+        run: uv run --python ${{ matrix.python }} pytest --cov=vendor_operator
+      - name: Smoke test the CLI
+        run: |
+          uv run --python ${{ matrix.python }} shelfguard demo --out /tmp/demo
+          uv run --python ${{ matrix.python }} shelfguard verify /tmp/demo/ledger.jsonl
+      - name: Build wheel
+        run: uv build

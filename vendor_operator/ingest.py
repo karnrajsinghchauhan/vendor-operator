@@ -3,11 +3,19 @@
 Real portal exports use their own column names, so each file accepts a
 mapping {canonical_column: column_in_the_file}. Periods may be integers
 (hour/day index) or sortable text such as ISO dates.
+
+Optional columns: skus.csv may carry trade_price (what the platform pays the
+brand, ex-GST) and unit_cost (COGS); both feed the margin view of lost sales.
+
+Freshness: if the last period is an ISO date/time, data age is measured from
+it (times without a zone are read as IST). Otherwise the age of inventory.csv
+on disk is used, and the statement says so.
 """
 
 from __future__ import annotations
 
 import csv
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -22,6 +30,8 @@ SCHEMA: dict[str, tuple[str, ...]] = {
     "campaigns": ("campaign_id", "sku_id", "city", "daily_budget", "active"),
 }
 OPTIONAL = {"listings"}
+OPTIONAL_COLUMNS: dict[str, tuple[str, ...]] = {"skus": ("trade_price", "unit_cost")}
+IST = timezone(timedelta(hours=5, minutes=30))
 TRUE, FALSE = {"true", "1", "yes", "y", "active"}, {"false", "0", "no", "n", "inactive"}
 
 
@@ -51,6 +61,9 @@ def _read(folder: Path, name: str, mapping: dict[str, str]) -> list[dict[str, st
         for canonical, actual in cols.items():
             if actual not in header:
                 raise IngestError(f"{path.name}: missing column '{actual}' (for {canonical})")
+        for c in OPTIONAL_COLUMNS.get(name, ()):
+            if mapping.get(c, c) in header:
+                cols[c] = mapping.get(c, c)
         return [{c: (row[a] or "").strip() for c, a in cols.items()} for row in reader]
 
 
@@ -75,13 +88,48 @@ def _period_index(values: list[str]) -> dict[str, int]:
     return {v: i for i, v in enumerate(ordered)}
 
 
-def load_csv(folder: str | Path, mapping: dict[str, dict[str, str]] | None = None) -> Dataset:
+def _optional_float(text: str | None) -> float | None:
+    if text is None or not text.strip():
+        return None
+    value = float(text)
+    if value < 0:
+        raise ValueError(f"negative amount: {text!r}")
+    return value
+
+
+def _sku(r: dict[str, str]) -> Sku:
+    price = float(r["price"])
+    if price < 0:
+        raise ValueError(f"negative price: {r['price']!r}")
+    return Sku(r["sku_id"], price, _optional_float(r.get("trade_price")),
+               _optional_float(r.get("unit_cost")))
+
+
+def _freshness(last_period: str | None, inventory: Path, now: datetime) -> tuple[float, str]:
+    if last_period:
+        try:
+            ts = datetime.fromisoformat(last_period)
+        except ValueError:
+            ts = None
+        if ts is not None:
+            ts = ts if ts.tzinfo else ts.replace(tzinfo=IST)
+            return max(0.0, round((now - ts).total_seconds() / 3600, 2)), f"last period {last_period}"
+    mtime = datetime.fromtimestamp(inventory.stat().st_mtime, tz=timezone.utc)
+    return max(0.0, round((now - mtime).total_seconds() / 3600, 2)), "inventory.csv file time"
+
+
+def load_csv(folder: str | Path, mapping: dict[str, dict[str, str]] | None = None,
+             now: datetime | None = None) -> Dataset:
     folder, mapping = Path(folder), mapping or {}
     raw = {name: _read(folder, name, mapping.get(name, {})) for name in SCHEMA}
+    if not raw["inventory"]:
+        raise IngestError("inventory.csv: no rows")
     periods = _period_index([r["period"] for r in raw["inventory"]])
+    last_label = max(periods, key=periods.get)
+    age, source = _freshness(last_label, folder / "inventory.csv", now or datetime.now(timezone.utc))
 
     stores = _parse(raw["stores"], "stores", lambda r: Store(r["store_id"], r["city"]))
-    skus = _parse(raw["skus"], "skus", lambda r: Sku(r["sku_id"], float(r["price"])))
+    skus = _parse(raw["skus"], "skus", _sku)
     listings = _parse(raw["listings"], "listings",
                       lambda r: Listing(r["sku_id"], r["city"], _bool(r["active"])))
     pos = _parse(raw["purchase_orders"], "purchase_orders",
@@ -95,7 +143,11 @@ def load_csv(folder: str | Path, mapping: dict[str, dict[str, str]] | None = Non
                                           float(r["daily_budget"]), _bool(r["active"])))
     return Dataset(stores=tuple(stores), skus=tuple(skus), listings=tuple(listings),
                    purchase_orders=tuple(pos), snapshots=tuple(snaps), campaigns=tuple(campaigns),
-                   hours=len(periods))
+                   hours=max(periods.values()) + 1, data_age_hours=age, freshness_source=source)
+
+
+def _blank(value: float | None) -> str | float:
+    return "" if value is None else value
 
 
 def export_csv(ds: Dataset, folder: str | Path) -> None:
@@ -103,7 +155,7 @@ def export_csv(ds: Dataset, folder: str | Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     rows = {
         "stores": [(s.store_id, s.city) for s in ds.stores],
-        "skus": [(k.sku_id, k.price) for k in ds.skus],
+        "skus": [(k.sku_id, k.price, _blank(k.trade_price), _blank(k.unit_cost)) for k in ds.skus],
         "listings": [(l.sku_id, l.city, l.active) for l in ds.listings],
         "purchase_orders": [(p.po_id, p.sku_id, p.city, p.qty_ordered, p.qty_delivered)
                             for p in ds.purchase_orders],
@@ -115,5 +167,5 @@ def export_csv(ds: Dataset, folder: str | Path) -> None:
     for name, data in rows.items():
         with (folder / f"{name}.csv").open("w", newline="", encoding="utf-8") as fh:
             writer = csv.writer(fh)
-            writer.writerow(SCHEMA[name])
+            writer.writerow(SCHEMA[name] + OPTIONAL_COLUMNS.get(name, ()))
             writer.writerows(data)

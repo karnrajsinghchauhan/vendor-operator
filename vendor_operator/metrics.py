@@ -66,17 +66,21 @@ def in_stock_rate(view: CityView, start: int, end: int) -> float | None:
     return sum(r.units_sold for r in rows) / len(rows) if rows else None
 
 
-def store_baselines(view: CityView, baseline_end: int) -> dict[str, float]:
+def store_baselines(view: CityView, start: int, end: int) -> dict[str, float]:
+    """Mean units sold per in-stock period, per store, over periods [start, end)."""
     by_store: dict[str, list[int]] = defaultdict(list)
     for r in view.rows:
-        if r.hour < baseline_end and r.in_stock:
+        if start <= r.hour < end and r.in_stock:
             by_store[r.store_id].append(r.units_sold)
     return {s: sum(v) / len(v) for s, v in by_store.items() if v}
 
 
-def days_of_cover(view: CityView, hour: int, baseline_end: int) -> float:
+def days_of_cover(view: CityView, hour: int, periods_per_day: float) -> float:
+    """City stock on hand at `hour` divided by in-stock daily sell-through so far."""
+    if periods_per_day <= 0:
+        raise ValueError("periods_per_day must be positive")
     if not view.listing_active:
         return 0.0
     on_hand = sum(r.units_on_hand for r in view.rows if r.hour == hour)
-    daily = sum(store_baselines(view, baseline_end).values()) * 24
+    daily = sum(store_baselines(view, 0, hour + 1).values()) * periods_per_day
     return on_hand / daily if daily else float("inf")

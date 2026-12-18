@@ -7,3 +7,6 @@ out/
 .env
 .env.*
 shelfscan_out/
+shelfguard-data/
+shelfguard-demo/
+dist/

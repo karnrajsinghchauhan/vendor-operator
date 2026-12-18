@@ -1,3 +1,4 @@
+import pytest
 from dataclasses import replace
 
 from vendor_operator.adguard import Policy, plan
@@ -76,3 +77,23 @@ def test_unknown_campaign_sku_is_ignored():
     ghost = Campaign("ghost", "nope", ds.stores[0].city, 100.0, True)
     actions = plan(replace(ds, campaigns=ds.campaigns + (ghost,)), POLICY, quality_ok=True)
     assert all(a.campaign_id != "ghost" for a in actions)
+
+
+def test_spend_at_risk_is_budget_times_share_of_stores_out():
+    ds, _ = _ds()
+    for a in plan(ds, POLICY, quality_ok=True):
+        if a.action != "pause_city":
+            continue
+        assert 0 < a.spend_at_risk_inr <= a.daily_budget
+        assert "of dark stores out of stock" in a.reason
+
+
+def test_days_of_cover_scales_with_periods_per_day():
+    from vendor_operator.metrics import days_of_cover, index
+    ds, _ = _ds()
+    view = next(iter(index(ds).values()))
+    hourly = days_of_cover(view, ds.hours - 1, 24)
+    daily = days_of_cover(view, ds.hours - 1, 1)
+    assert daily == pytest.approx(hourly * 24)
+    with pytest.raises(ValueError):
+        days_of_cover(view, 0, 0)

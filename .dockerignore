@@ -1,0 +1,15 @@
+.venv
+.git
+.github
+tests
+shelfscan_out
+shelfguard-data
+shelfguard-demo
+examples
+templates
+**/__pycache__
+.coverage
+.pytest_cache
+dist
+.env
+.env.*

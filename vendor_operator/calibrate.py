@@ -1,6 +1,10 @@
 """Tune W1 thresholds against stockouts a brand has labelled by hand.
 
 Labels CSV: sku_id, city, cause  (cause is one of the Cause values).
+
+`accuracy` is in-sample: thresholds are chosen on the same labels they are
+scored on, so it flatters. `loo_accuracy` is the honest figure: each label is
+predicted by thresholds tuned on all the *other* labels (leave-one-out).
 """
 
 from __future__ import annotations
@@ -25,6 +29,8 @@ class CalibrationResult:
     accuracy: float
     labelled: int
     confusion: dict[tuple[str, str], int]
+    loo_accuracy: float | None = None  # None when fewer than 2 labels
+    recall_by_cause: dict[str, float] | None = None
 
 
 def load_labels(path: str | Path) -> dict[Key, Cause]:
@@ -47,19 +53,45 @@ def _accuracy(truth: dict[Key, Cause], predicted: dict[Key, Cause]) -> float:
     return sum(predicted.get(k) == v for k, v in truth.items()) / len(truth)
 
 
+def _score(labels: dict[Key, Cause], predicted: dict[Key, Cause], fill: float,
+           spike: float) -> tuple[float, float]:
+    # Highest accuracy wins; ties go to the setting closest to the defaults.
+    distance = abs(fill - FILL_RATE_THRESHOLD) + abs(spike - SPIKE_RATIO) / 10
+    return (_accuracy(labels, predicted), -distance)
+
+
+def _best(grid: list[tuple[float, float, dict[Key, Cause]]], labels: dict[Key, Cause]):
+    return max(grid, key=lambda g: _score(labels, g[2], g[0], g[1]))
+
+
+def _loo(grid, labels: dict[Key, Cause]) -> float | None:
+    if len(labels) < 2:
+        return None
+    hits = 0
+    for key, cause in labels.items():
+        rest = {k: v for k, v in labels.items() if k != key}
+        hits += _best(grid, rest)[2].get(key) == cause
+    return round(hits / len(labels), 4)
+
+
+def _recall(labels: dict[Key, Cause], predicted: dict[Key, Cause]) -> dict[str, float]:
+    out = {}
+    for cause in sorted({c.value for c in labels.values()}):
+        keys = [k for k, v in labels.items() if v.value == cause]
+        out[cause] = round(sum(predicted.get(k) == labels[k] for k in keys) / len(keys), 4)
+    return out
+
+
 def calibrate(ds: Dataset, labels: dict[Key, Cause], window: int,
               osa_threshold: float = 0.8) -> CalibrationResult:
     if not labels:
         raise ValueError("need at least one labelled stockout to calibrate")
-    best = None
+    grid = []
     for fill in FILL_GRID:
         for spike in SPIKE_GRID:
             found = detect(ds, osa_threshold, window, fill_threshold=fill, spike_ratio=spike)
-            predicted = {(f.sku_id, f.city): f.cause for f in found}
-            # Highest accuracy wins; ties go to the setting closest to the defaults.
-            distance = abs(fill - FILL_RATE_THRESHOLD) + abs(spike - SPIKE_RATIO) / 10
-            score = (_accuracy(labels, predicted), -distance)
-            if best is None or score > best[0]:
-                best = (score, fill, spike, predicted)
-    (acc, _), fill, spike, predicted = best
-    return CalibrationResult(fill, spike, round(acc, 4), len(labels), confusion(labels, predicted))
+            grid.append((fill, spike, {(f.sku_id, f.city): f.cause for f in found}))
+    fill, spike, predicted = _best(grid, labels)
+    return CalibrationResult(fill, spike, round(_accuracy(labels, predicted), 4), len(labels),
+                             confusion(labels, predicted), _loo(grid, labels),
+                             _recall(labels, predicted))
